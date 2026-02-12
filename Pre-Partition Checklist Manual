@@ -1,0 +1,108 @@
+นี่คือ **"คู่มือขั้นตอนการเตรียมเครื่องก่อนแบ่งพาร์ติชัน (Pre-Partition Checklist)"** 
+
+คุณสามารถนำไปแจกจ่ายให้ทีมงาน หรือแปะไว้หน้างานเพื่อเตือนความจำก่อนเริ่มลงมือทำเครื่อง PC ทั้ง 12 เครื่องได้เลยครับ เนื้อหานี้เน้นความปลอดภัยสูงสุดและป้องกันความผิดพลาดที่ User ส่วนใหญ่มักเจอครับ
+
+---
+
+# 🛑 คู่มือ: การเตรียมเครื่องก่อนแบ่งพาร์ติชัน (Pre-Partition Checklist)
+
+**คำเตือน:** ห้ามทำการแบ่งพาร์ติชัน (Shrink/Split Volume) โดยเด็ดขาด หากยังไม่ได้ตรวจสอบสถานะ BitLocker
+**ความเสี่ยง:** ข้อมูลสูญหาย, Windows บูตไม่ขึ้น, หรือโปรแกรมแบ่งพาร์ติชัน Error
+
+---
+
+### ขั้นตอนที่ 1: ตรวจสอบสถานะ BitLocker (Check Status)
+
+ก่อนทำอะไรกับฮาร์ดดิสก์ ให้เปิด **PowerShell (Run as Administrator)** และพิมพ์คำสั่ง:
+
+```powershell
+Get-BitLockerVolume -MountPoint "C:"
+
+```
+
+**สิ่งที่ต้องดู (VolumeStatus):**
+
+* ✅ **FullyDecrypted:** ปลอดภัย! -> ไปที่ **ขั้นตอนที่ 4** (แบ่งพาร์ติชันได้เลย)
+* ⚠️ **FullyEncrypted:** อันตราย! -> ต้องทำการปิดก่อน (ไปขั้นตอนที่ 2)
+* ⚠️ **EncryptionInProgress:** อันตราย! -> ห้ามทำอะไรทั้งสิ้น รอให้เสร็จก่อน
+
+---
+
+### ขั้นตอนที่ 2: สำรองรหัสกู้คืน (Backup Recovery Key)
+
+**สำคัญที่สุด:** แม้จะตั้งใจปิด BitLocker แต่เพื่อความไม่ประมาท ให้ดึงรหัสออกมาจดไว้ก่อนเผื่อเกิดเหตุฉุกเฉินไฟดับระหว่างทำ
+
+พิมพ์คำสั่ง:
+
+```powershell
+manage-bde -protectors -get C:
+
+```
+
+* 📝 **Action:** ถ่ายรูป หรือจดรหัส **Numerical Password (48 หลัก)** เก็บไว้ทันที
+
+---
+
+### ขั้นตอนที่ 3: สั่งปิด BitLocker (Disable / Decrypt)
+
+เมื่อจดรหัสแล้ว ให้สั่งปลดล็อกไดรฟ์ C: เพื่อให้โปรแกรมแบ่งพาร์ติชันมองเห็นพื้นที่ว่างได้จริง
+
+พิมพ์คำสั่ง:
+
+```powershell
+Disable-BitLocker -MountPoint "C:"
+
+```
+
+---
+
+### ขั้นตอนที่ 4: รอ... และตรวจสอบซ้ำ (Wait & Verify)
+
+**ห้ามแบ่งพาร์ติชันทันทีที่กดปิด!** ระบบต้องใช้เวลา "ถอดรหัส" ข้อมูล (Decrypting) ขึ้นอยู่กับความเร็ว SSD และปริมาณข้อมูล
+
+ให้พิมพ์คำสั่งตรวจสอบเป็นระยะ:
+
+```powershell
+manage-bde -status C:
+
+```
+
+**ต้องรอจนกว่าจะเห็นค่า 2 บรรทัดนี้เท่านั้น:**
+
+1. **Percentage Encrypted:** `0.0%`
+2. **Conversion Status:** `Fully Decrypted`
+
+---
+
+### ขั้นตอนที่ 5: เริ่มแบ่งพาร์ติชัน (Start Partitioning)
+
+เมื่อสถานะเป็น **Fully Decrypted** แล้ว คุณสามารถใช้โปรแกรมจัดการได้ทันที:
+
+* ✅ **Disk Management (Windows):** คลิกขวา This PC > Manage
+* ✅ **MiniTool Partition Wizard:** จะเห็นพื้นที่ Unused เป็นปกติ และสามารถ Move/Resize ได้โดยไม่ติด Error
+
+---
+
+### (แถม) ขั้นตอนที่ 6: เปิด BitLocker กลับคืน (Re-enable)
+
+*ทำหลังจากแบ่งพาร์ติชันและฟอร์แมตไดรฟ์ใหม่เสร็จเรียบร้อยแล้ว* เพื่อความปลอดภัยของข้อมูล
+
+พิมพ์คำสั่ง:
+
+```powershell
+Enable-BitLocker -MountPoint "C:" -EncryptionMethod XtsAes128 -UsedSpaceOnly -TpmProtector -RecoveryPasswordProtector
+
+```
+
+**⚠️ สำคัญ:** เมื่อเปิดใหม่ ระบบจะสร้าง **Recovery Key ชุดใหม่** ให้รันคำสั่งใน *ขั้นตอนที่ 2* อีกครั้งเพื่อจดรหัสชุดใหม่เก็บไว้ (รหัสเก่าจะใช้ไม่ได้แล้ว)
+
+---
+
+**Summary Checklist สำหรับช่างเทคนิค:**
+
+1. [ ] Check Status (`Get-BitLockerVolume`)
+2. [ ] Backup Key (`manage-bde`)
+3. [ ] Disable (`Disable-BitLocker`)
+4. [ ] **WAIT for 0.0%** (`manage-bde -status`)
+5. [ ] Partitioning
+6. [ ] Re-Enable (Optional but Recommended)
